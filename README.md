@@ -1,5 +1,7 @@
 # GridPeak
 
+**[Open the live demo](https://adwait-ctrl.github.io/gridpeak/)** · Explore 90 days of electricity demand and compare both forecasts. No sign-in or installation required.
+
 [![CI](https://github.com/AdwaiT-ctrl/gridpeak/actions/workflows/ci.yml/badge.svg)](https://github.com/AdwaiT-ctrl/gridpeak/actions/workflows/ci.yml)
 
 **How high will electricity demand climb in Great Britain tomorrow?** GridPeak forecasts the largest half-hourly national demand reading of the day. It accounts for late data, tests each model against a weekly baseline and publishes a forecast with its observation cutoff and error history.
@@ -7,6 +9,12 @@
 On a 90-day test ending 31 December 2025, gradient boosting reduced mean absolute error by **23.2%** compared with using the same weekday a week earlier. The model was closer on **52 of 90 days**.
 
 ![Daily peaks in MW plotted against boosted forecasts on the 90 held-out days](docs/backtest.svg)
+
+## Explore the forecast
+
+Select **14 days** for a closer look, then move across the chart or use the arrow keys to inspect a day. The daily predictions change with the selected date. The error metrics cover all 90 test days.
+
+The [publishing workflow](https://github.com/AdwaiT-ctrl/gridpeak/actions/workflows/pages.yml) runs daily at 05:27 UTC. It fetches NESO observations, trains and evaluates the models, then publishes the validated report and dashboard to GitHub Pages. If a run fails, the previous report stays visible. The dashboard checks the target date against the London calendar and labels older forecasts as historical.
 
 ## Run locally
 
@@ -20,7 +28,7 @@ make up
 
 With Docker alone, run `docker compose up --build -d --wait --wait-timeout 600`. Open the [dashboard](http://127.0.0.1:8000/) or [API explorer](http://127.0.0.1:8000/docs). Set `GRIDPEAK_PORT=8010 make up` to use a different host port.
 
-- Choose 14, 30 or 90 days. Point to a day or focus the chart and use the arrow keys to compare actual demand with both predictions. Home and End jump to the first and last dates. Expand **Daily values in MW** to find the highlighted row. The error metrics always use all 90 test days.
+- Home and End jump to the first and last dates. Expand **Daily values in MW** to find the highlighted row.
 - `curl -fsS http://127.0.0.1:8000/v1/forecast` returns the prediction, both candidates, the cutoff, the run ID and a freshness flag.
 - `curl -fsS 'http://127.0.0.1:8000/v1/report?days=7'` returns the last seven comparisons plus validation scores, model settings, data checks and lineage.
 - `make logs` shows the ingestion and training logs. `make refresh` runs a check on demand. `make down` stops the services and retains the named volume.
