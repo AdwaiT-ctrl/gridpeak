@@ -1,0 +1,23 @@
+{
+  "captured_at": "2026-12-31T04:43:43.063787+00:00",
+  "files": [
+    {
+      "resource": "bf5ab335-9b40-4ea4-b93a-ab4af7bce003",
+      "rows": 17520,
+      "sha256": "0b3f7f2f195116818d8d83240308b4522920b5998ec9b8e8dab7ee1db0776265",
+      "source": "2023"
+    },
+    {
+      "resource": "f6d02c0f-957b-48cb-82ee-09003f2ba759",
+      "rows": 17568,
+      "sha256": "bd309d3f1a777a7d758fb3da2b7c9c6686f0ef3e9f580f1444dcee14ed747e84",
+      "source": "2024"
+    },
+    {
+      "resource": "b2bde559-3455-4021-b179-dfe60c0337b0",
+      "rows": 17520,
+      "sha256": "9775e0d0e0738dff339cea259029fc4304999a39e05eb67cc3be739582a6a05d",
+      "source": "2025"
+    }
+  ]
+}
