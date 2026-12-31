@@ -1,4 +1,4 @@
-"""Rolling validation with a one-day embargo and an untouched evaluation window."""
+"""Rolling validation with an availability embargo and an untouched evaluation window."""
 
 from pathlib import Path
 
@@ -13,8 +13,8 @@ TEST_DAYS = 90
 SEED = 42
 GRID = {"max_leaf_nodes": [7, 15], "l2_regularization": [1.0, 10.0]}
 FEATURES = [
-    "lag_2",
-    "lag_3",
+    "latest_peak",
+    "previous_peak",
     "lag_7",
     "lag_14",
     "lag_28",
@@ -54,11 +54,15 @@ def evaluate(db: duckdb.DuckDBPyConnection) -> dict:
     y = np.asarray([r[1] for r in rows[:-1]], dtype=np.float64)
     if not np.isfinite(x).all() or not np.isfinite(y).all() or (y <= 0).any():
         raise ValueError("Invalid model inputs")
-    # The day immediately before a target is still in progress at issuance.
+    # Do not train on labels still unpublished at the first prediction origin.
+    horizon = (rows[-1][0] - rows[-2][0]).days
+    if horizon not in (2, 3):
+        raise ValueError("Invalid forecast horizon")
+    gap = horizon - 1
     split = len(y) - TEST_DAYS
-    dev = slice(0, split - 1)
+    dev = slice(0, split - gap)
     test = slice(split, len(y))
-    splits = list(TimeSeriesSplit(n_splits=3, test_size=28, gap=1).split(x[dev]))
+    splits = list(TimeSeriesSplit(n_splits=3, test_size=28, gap=gap).split(x[dev]))
     weekly = x[:, FEATURES.index("lag_7")]
     weekly_cv = [scores(y[v], weekly[v])["mae_mw"] for _, v in splits]
     candidates = []
@@ -96,7 +100,7 @@ def evaluate(db: duckdb.DuckDBPyConnection) -> dict:
             "boosted_mw": round(next_peak, 2),
         },
         "evaluation": {
-            "train_end": str(rows[split - 2][0]),
+            "train_end": str(rows[split - horizon][0]),
             "test_start": history[0]["day"],
             "test_end": history[-1]["day"],
             "test_days": TEST_DAYS,
@@ -120,8 +124,11 @@ def track(root: Path, report: dict) -> str:
         mlflow.log_params(
             {
                 "seed": SEED,
+                "horizon_days": report["quality"]["horizon_days"],
                 "features": ",".join(FEATURES),
                 "snapshot": report["snapshot"],
+                "revision": report["revision"],
+                "observed_through": report["quality"]["last_day"],
                 "test_start": evaluation["test_start"],
                 "train_end": evaluation["train_end"],
                 "selected": report["forecast"]["model"],

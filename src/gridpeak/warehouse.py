@@ -76,10 +76,23 @@ def stage(db, spec: dict, folder: Path, through: date) -> None:
         )
 
 
-def build(db: duckdb.DuckDBPyConnection, manifest: Path, through: date) -> dict:
+def verify_manifest(manifest: Path) -> list[dict]:
     files = json.loads(manifest.read_bytes())["files"]
     if manifest.stem != "manifest-" + digest(encode(files)):
         raise ValueError("Manifest integrity failure")
+    for spec in files:
+        sha = spec["sha256"]
+        if len(sha) != 64 or any(c not in "0123456789abcdef" for c in sha):
+            raise ValueError("Invalid snapshot digest")
+        if digest((manifest.parent / f"{sha}.json").read_bytes()) != sha:
+            raise ValueError(f"Corrupt Bronze file for {spec['source']}")
+    return files
+
+
+def build(db: duckdb.DuckDBPyConnection, manifest: Path, through: date, horizon: int = 2) -> dict:
+    if horizon not in (2, 3):
+        raise ValueError("Expected a two- or three-day observation lag")
+    files = verify_manifest(manifest)
     start = date(int(files[0]["source"]), 1, 1)
     db.execute("BEGIN")
     try:
@@ -106,19 +119,20 @@ def build(db: duckdb.DuckDBPyConnection, manifest: Path, through: date) -> dict:
                 raise ValueError(f"Invalid period coverage on {day}: {n} periods")
         if len(days) < 30:
             raise ValueError("At least 30 complete days needed")
-        db.execute((SQL / "gold.sql").read_text())
+        db.execute((SQL / "gold.sql").read_text(), {"horizon": horizon})
         n_gold, labels, latest = db.execute(
             "SELECT count(*),count(peak_mw),max(target_day) FROM gold"
         ).fetchone()
         if (
-            n_gold != len(days) - 28
+            n_gold != len(days) - horizon - 26
             or labels != n_gold - 1
-            or latest != through + timedelta(days=2)
+            or latest != through + timedelta(days=horizon)
         ):
             raise ValueError("Gold target alignment failed")
         n_raw = db.execute("SELECT count(*) FROM incoming").fetchone()[0]
         n_silver = sum(r[1] for r in days)
         quality = {
+            "horizon_days": horizon,
             "first_day": str(start),
             "last_day": str(through),
             "daily_rows": len(days),

@@ -46,6 +46,7 @@ def forecast():
     return {
         **current["forecast"],
         "fresh": current["fresh"],
+        "horizon_days": current["quality"]["horizon_days"],
         "observed_through": current["quality"]["last_day"],
         "run_id": current["run_id"],
         "generated_at": current["generated_at"],

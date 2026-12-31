@@ -81,7 +81,7 @@ async function load(){
  el('boosted').textContent=mw(a);el('weekly').textContent=mw(b);
  el('diff').textContent=b>0?(100*Math.abs(a-b)/b).toFixed(1)+'% '+(a<=b?'lower':'higher')+' error than weekly':'Weekly error is zero';
  el('caption').textContent='Mean absolute error (MAE) uses the full 90-day test from '+r.evaluation.test_start+' to '+r.evaluation.test_end+'.';
- el('source').textContent=fmt(r.quality.silver_rows)+' settlement periods · Observed through '+r.quality.last_day+' · MLflow run '+r.run_id.slice(0,10);
+ el('source').textContent=fmt(r.quality.silver_rows)+' settlement periods · Observed through '+r.quality.last_day+' · '+r.quality.horizon_days+' days to target'+' · MLflow run '+r.run_id.slice(0,10);
  el('legend').innerHTML=lines.map(([,n,c])=>'<span style="--color:'+c+'">'+n+'</span>').join('');
  historyRows=r.history;el('report').hidden=false;el('warning').hidden=true;
  el('range').onchange=draw;window.onresize=draw;draw();

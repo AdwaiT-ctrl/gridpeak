@@ -7,7 +7,7 @@ down:
 logs:
 	docker compose logs --tail=80
 refresh:
-	docker compose exec worker python -m gridpeak run
+	docker compose exec -T worker python -m gridpeak run
 setup:
 	uv sync --locked
 test:
