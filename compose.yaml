@@ -1,0 +1,38 @@
+name: gridpeak
+services:
+  worker:
+    build: .
+    image: gridpeak:local
+    restart: unless-stopped
+    init: true
+    volumes:
+      - state:/state
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-c", "import json; json.load(open('/state/report.json'))"]
+      interval: 10s
+      timeout: 4s
+      start_period: 180s
+      retries: 3
+  api:
+    image: gridpeak:local
+    pull_policy: never
+    command: ["uvicorn", "gridpeak.api:app", "--host", "0.0.0.0", "--port", "8000"]
+    depends_on:
+      worker:
+        condition: service_started
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - state:/state:ro
+    ports:
+      - "127.0.0.1:${GRIDPEAK_PORT:-8000}:8000"
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      start_period: 180s
+      retries: 3
+volumes:
+  state:
