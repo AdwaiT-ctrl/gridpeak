@@ -39,3 +39,7 @@ Supported by National Energy SO Open Data. [NESO Open Data Licence](https://www.
 - Each successful MLflow run has a matching report in `runs/<run_id>.json` after publication. Keep the corresponding Bronze manifest and its raw files together for replay. A new replay directory isolates historical evaluations from the serving path.
 - The worker downloads the selected columns again to catch revisions. It deduplicates identical bytes by hash on disk. This favours simple replay and a bounded annual query over incremental updates. The annual response cap is 20,000 rows. Truncation fails the run.
 - The non-root containers share a named volume. The API mount is read-only. Docker health checks measure availability of a report, while `fresh` tells clients whether it targets tomorrow. Check worker logs if the first run times out or freshness remains false.
+
+## Interface design
+
+The dashboard design follows [Unslop](https://github.com/heydamir/unslop) by Damir Sokolovsky, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

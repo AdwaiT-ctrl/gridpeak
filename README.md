@@ -20,7 +20,7 @@ make up
 
 With Docker alone, run `docker compose up --build -d --wait --wait-timeout 600`. Open the [dashboard](http://127.0.0.1:8000/) or [API explorer](http://127.0.0.1:8000/docs). Set `GRIDPEAK_PORT=8010 make up` to use a different host port.
 
-- Pick 14, 30 or 90 days on the chart. Focus it and use the arrow keys to compare individual predictions. The scorecards always use all 90 test days.
+- Choose 14, 30 or 90 days. Point to a day or focus the chart and use the arrow keys to compare actual demand with both predictions. Home and End jump to the first and last dates. Expand **Daily values in MW** to find the highlighted row. The error metrics always use all 90 test days.
 - `curl -fsS http://127.0.0.1:8000/v1/forecast` returns the prediction, both candidates, the cutoff, the run ID and a freshness flag.
 - `curl -fsS 'http://127.0.0.1:8000/v1/report?days=7'` returns the last seven comparisons plus validation scores, model settings, data checks and lineage.
 - `make logs` shows the ingestion and training logs. `make refresh` runs a check on demand. `make down` stops the services and retains the named volume.

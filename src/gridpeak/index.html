@@ -1,93 +1,814 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>GridPeak · GB demand</title>
-<style>
-*{box-sizing:border-box}body{margin:0;background:#f4f5f1;color:#132f31;font:15px/1.5 system-ui,sans-serif}
-main,header,footer{width:min(1080px,93%);margin:auto}header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
-header{padding:25px 0;border-bottom:1px solid #ccd6cd}header b{font-size:22px;letter-spacing:-1px}
-a{color:inherit;text-underline-offset:4px}header a{margin-left:20px}h1{letter-spacing:-1.5px;font-size:clamp(26px,4vw,41px);margin:32px 0 18px}
-h2,p{margin:0}h2{font-size:20px;letter-spacing:-.5px}small,footer,#point,#caption{font-size:13px;color:#506765}
-#status{font-size:13px;padding:5px 12px;border-radius:16px;background:#fae7bc}#status.current{background:#cbead8}
-.stats{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:14px}
-article,section{border:1px solid #d8e0d7;padding:22px;background:#fff;border-radius:12px}
-article:first-child{background:#133f3f;color:white}article:first-child small{color:#b6d9d1}
-strong{font-size:clamp(25px,3vw,36px);display:block;letter-spacing:-1px;font-variant-numeric:tabular-nums}
-section{margin:16px 0}select{font:inherit;padding:6px;border:1px solid #ced8d1;border-radius:6px;background:white}
-#chart{display:block;width:100%;height:295px;touch-action:pan-y;margin:10px 0}
-#point{min-height:25px;text-align:center;font-variant-numeric:tabular-nums}#legend{display:flex;gap:15px;font-size:13px;flex-wrap:wrap}
-#legend span:before{content:"";display:inline-block;width:16px;border-top:3px solid var(--color);vertical-align:middle;margin-right:5px}
-footer{padding:4px 0 24px}#warning{padding:18px;background:#fae7bc}details{margin-top:15px}summary{cursor:pointer}
-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}td,th{text-align:right;padding:8px;border-bottom:1px solid #eee}th:first-child,td:first-child{text-align:left}
-@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}article:first-child{grid-column:span 2}article,section{padding:13px}table{font-size:12px}td,th{padding:5px}#chart{height:230px}header a{margin-left:9px}}
-</style>
-<header><b>GridPeak</b><nav>Great Britain <a href="/v1/report">JSON</a><a href="/docs">API docs</a></nav></header>
-<main>
-<p id="warning" role="status">Loading the latest completed forecast…</p>
-<div id="report" hidden>
-<div class="row"><h1>Peak electricity demand</h1><span id="status"></span></div>
-<div class="stats">
-<article><p id="target"></p><strong id="peak"></strong><small id="model"></small></article>
-<article>Boosted model MAE<strong id="boosted"></strong><small id="diff"></small></article>
-<article>Weekly baseline MAE<strong id="weekly"></strong><small>Same weekday one week earlier</small></article>
-</div>
-<section>
-<div class="row"><h2>Daily peaks and predictions</h2><select id="range" aria-label="Visible days"><option value="90">90 days</option><option value="30">30 days</option><option value="14">14 days</option></select></div>
-<p id="caption"></p>
-<svg id="chart" tabindex="0" role="img" aria-label="Demand history in megawatts. Use left and right arrows to inspect dates."></svg>
-<div class="row"><div id="legend"></div><div id="point" aria-live="polite"></div></div>
-<details><summary>Inspect the daily values in MW</summary><table><thead><tr><th>Date</th><th>Actual</th><th>Boosted</th><th>Weekly</th></tr></thead><tbody id="values"></tbody></table></details>
-</section>
-<small id="source"></small></div>
-</main>
-<footer><a href="https://www.neso.energy/data-portal/historic-demand-data">Supported by National Energy SO Open Data</a><a href="/health">Pipeline status</a></footer>
-<script>
-const el=id=>document.getElementById(id), fmt=x=>Math.round(x).toLocaleString('en-GB'), mw=x=>fmt(x)+' MW';
-const lines=[['weekly_mw','Weekly','#ab692c'],['boosted_mw','Boosted','#00897d'],['actual_mw','Actual','#142d47']];
-let historyRows=[],pos=0;
-function draw(){
- const svg=el('chart'),rows=historyRows.slice(-Number(el('range').value)),w=svg.clientWidth,h=svg.clientHeight;
- const vals=rows.flatMap(r=>lines.map(([k])=>r[k])),lo=Math.floor(Math.min(...vals)/1000)*1000,hi=Math.ceil(Math.max(...vals)/1000)*1000+500;
- const x=i=>58+i*(w-77)/(rows.length-1),y=v=>12+(h-45)*(hi-v)/(hi-lo);
- const label=(a,b,s)=>'<text x="'+a+'" y="'+b+'" fill="#506765" font-size="11">'+s+'</text>';
- let markup='';
- for(let i=0;i<5;i++){
-  const v=lo+(hi-lo)*i/4;
-  markup+='<path stroke="#e1e9e5" d="M56 '+y(v)+' H'+(w-14)+'"/>'+label(1,y(v)+3,fmt(v));
- }
- const count=w<550?3:6;
- for(let i=0;i<count;i++){const j=Math.round(i*(rows.length-1)/(count-1));markup+=label(x(j)-16,h-6,rows[j].day.slice(5))}
- for(const [k,,color] of lines)markup+='<polyline fill="none" stroke="'+color+'" stroke-width="2" points="'+rows.map((r,i)=>x(i)+','+y(r[k])).join(' ')+'"/>';
- svg.innerHTML=markup+'<line id="cursor" y1="5" y2="'+(h-28)+'" stroke="#718887" stroke-dasharray="4 3"/>';
- function inspect(i){
-  pos=Math.max(0,Math.min(rows.length-1,i));
-  el('cursor').setAttribute('x1',x(pos));el('cursor').setAttribute('x2',x(pos));
-  el('point').textContent=[rows[pos].day,...lines.map(([k,n])=>n+' '+fmt(rows[pos][k]))].join(' · ');
- }
- svg.onpointermove=e=>inspect(Math.round((e.clientX-svg.getBoundingClientRect().left-58)*(rows.length-1)/(w-77)));
- svg.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();inspect(pos+(e.key==='ArrowLeft'?-1:1))}};
- inspect(rows.length-1);
- el('values').replaceChildren(...rows.slice().reverse().map(r=>{const tr=document.createElement('tr');for(const t of [r.day,fmt(r.actual_mw),fmt(r.boosted_mw),fmt(r.weekly_mw)])tr.insertCell().textContent=t;return tr}));
-}
-async function load(){
- try{
- const resp=await fetch('/v1/report',{cache:'no-store'});if(!resp.ok)throw Error('unavailable');
- const r=await resp.json(),f=r.forecast,m=r.evaluation.metrics,a=m.boosted.mae_mw,b=m.weekly.mae_mw;
- el('target').textContent='Forecast for '+f.target_day;el('peak').textContent=mw(f.peak_mw);
- el('status').textContent=r.fresh?'Next-day forecast':'Historical forecast · check dates';
- el('status').className=r.fresh?'current':'';
- el('model').textContent=(f.model==='boosted'?'Gradient boosting':'Weekly baseline')+' · validation winner';
- el('boosted').textContent=mw(a);el('weekly').textContent=mw(b);
- el('diff').textContent=b>0?(100*Math.abs(a-b)/b).toFixed(1)+'% '+(a<=b?'lower':'higher')+' error than weekly':'Weekly error is zero';
- el('caption').textContent='Mean absolute error (MAE) uses the full 90-day test from '+r.evaluation.test_start+' to '+r.evaluation.test_end+'.';
- el('source').textContent=fmt(r.quality.silver_rows)+' settlement periods · Observed through '+r.quality.last_day+' · '+r.quality.horizon_days+' days to target'+' · MLflow run '+r.run_id.slice(0,10);
- el('legend').innerHTML=lines.map(([,n,c])=>'<span style="--color:'+c+'">'+n+'</span>').join('');
- historyRows=r.history;el('report').hidden=false;el('warning').hidden=true;
- el('range').onchange=draw;window.onresize=draw;draw();
- }catch{el('warning').textContent='Forecast unavailable. Checking again in 15 seconds.';el('warning').hidden=false;el('report').hidden=true;setTimeout(load,15000);return}
- setTimeout(load,300000);
-}
-load();
-</script>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="color-scheme" content="light dark" />
+    <!-- Both themes define data colors. A second color inversion obscures the plotted values. -->
+    <meta name="darkreader-lock" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>GridPeak · GB demand</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: #f6f8f8;
+        --surface: #fff;
+        --subtle: #f0f4f4;
+        --line: #dee5e6;
+        --ink: #162e38;
+        --secondary: #435961;
+        --muted: #5d7076;
+        --teal: #00786f;
+        --tint: #e5f4f0;
+        --weekly: #a06635;
+        --mono: ui-monospace, "SFMono-Regular", Consolas, monospace;
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --bg: #101517;
+          --surface: #171e21;
+          --subtle: #222c30;
+          --line: #303b40;
+          --ink: #e5eeee;
+          --secondary: #c0cfd2;
+          --muted: #9bafb6;
+          --teal: #52d6c1;
+          --tint: #163934;
+          --weekly: #dba773;
+        }
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body,
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+      body {
+        font:
+          400 15px/1.45 system-ui,
+          sans-serif;
+        background: var(--bg);
+        color: var(--ink);
+        font-variant-numeric: tabular-nums;
+      }
+      header {
+        background: var(--surface);
+        border-bottom: 1px solid var(--line);
+      }
+      .wrap,
+      main,
+      footer {
+        max-width: 1440px;
+        padding-inline: clamp(16px, 4vw, 64px);
+        margin: auto;
+      }
+      .wrap,
+      .row,
+      nav,
+      .brand,
+      .tabs,
+      footer,
+      .readings,
+      .brandline {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .wrap,
+      .row,
+      footer,
+      .readings {
+        justify-content: space-between;
+      }
+      .wrap {
+        min-height: 64px;
+      }
+      .brand {
+        gap: 8px;
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .brand svg {
+        color: var(--teal);
+      }
+      .region {
+        border-left: 1px solid var(--line);
+        padding-left: 16px;
+        color: var(--muted);
+        font-size: 14px;
+      }
+      a {
+        color: var(--secondary);
+        text-underline-offset: 4px;
+      }
+      nav a {
+        font-size: 14px;
+        text-decoration: none;
+      }
+      a:hover,
+      summary:hover {
+        color: var(--teal);
+        text-decoration: underline;
+      }
+      h1 {
+        font-size: clamp(26px, 2.4vw, 36px);
+        font-weight: 500;
+        line-height: 1.2;
+      }
+      h2 {
+        font-size: 20px;
+        line-height: 1.4;
+        font-weight: 500;
+      }
+      .title {
+        padding-block: 32px 20px;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+      #status {
+        color: var(--weekly);
+        font-size: 14px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      #status.current {
+        color: var(--teal);
+      }
+      #status:before {
+        content: "";
+        height: 8px;
+        width: 8px;
+        background: currentColor;
+        border-radius: 50%;
+      }
+      .stats,
+      section {
+        background: var(--surface);
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        padding: 24px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: 1.4fr 1fr 1fr;
+        margin-bottom: 20px;
+        align-items: center;
+      }
+      article {
+        padding-inline: 24px;
+        border-left: 1px solid var(--line);
+      }
+      article:first-child {
+        padding-left: 0;
+        border: 0;
+      }
+      article:last-child {
+        padding-right: 0;
+      }
+      article p {
+        font-size: 14px;
+        color: var(--secondary);
+        font-weight: 500;
+      }
+      strong {
+        display: block;
+        font-size: 32px;
+        line-height: 1.15;
+        font-weight: 500;
+        margin-block: 8px;
+      }
+      #peak {
+        font-size: clamp(40px, 3.8vw, 56px);
+        letter-spacing: -0.02em;
+        color: var(--teal);
+      }
+      strong span {
+        font-size: 0.56em;
+        color: var(--muted);
+        font-weight: 400;
+        letter-spacing: 0;
+      }
+      small,
+      footer,
+      #source,
+      #caption,
+      #window {
+        font-size: 13px;
+        line-height: 20px;
+        color: var(--muted);
+      }
+      #diff.good {
+        color: var(--teal);
+      }
+      #window {
+        margin-top: 4px;
+      }
+      button,
+      summary {
+        cursor: pointer;
+        font: inherit;
+        color: inherit;
+      }
+      .tabs {
+        gap: 0;
+        padding: 4px;
+        background: var(--subtle);
+        border-radius: 12px;
+      }
+      .tabs button {
+        border: 1px solid transparent;
+        min-height: 32px;
+        background: none;
+        color: var(--secondary);
+        padding: 4px 16px;
+        border-radius: 8px;
+        font-size: 14px;
+        white-space: nowrap;
+      }
+      .tabs button:hover {
+        color: var(--teal);
+      }
+      .tabs button[aria-pressed="true"] {
+        background: var(--surface);
+        border-color: var(--line);
+        color: var(--ink);
+        box-shadow: 0 1px 2px #00000008;
+        font-weight: 500;
+      }
+      :focus-visible {
+        outline: 2px solid var(--teal);
+        outline-offset: 4px;
+      }
+      .readings {
+        margin: 24px 0 8px;
+        gap: 24px;
+        font-size: 14px;
+        color: var(--secondary);
+      }
+      .readings b,
+      time {
+        font: 500 14px/20px var(--mono);
+        color: var(--ink);
+      }
+      time {
+        margin-right: auto;
+      }
+      .readings div {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .readings div:before {
+        content: "";
+        width: 20px;
+        border-top: 3px solid var(--ink);
+      }
+      .readings .boost:before {
+        border-color: var(--teal);
+      }
+      .readings .base:before {
+        border-color: var(--weekly);
+        border-top-style: dashed;
+      }
+      #chart {
+        display: block;
+        width: 100%;
+        height: clamp(280px, 32vh, 380px);
+        touch-action: pan-y;
+        cursor: crosshair;
+        overflow: visible;
+      }
+      #chart text {
+        font: 12px var(--mono);
+        fill: var(--muted);
+      }
+      #chart .guide {
+        stroke: currentColor;
+        opacity: 0.1;
+      }
+      #chart .cursor {
+        stroke: currentColor;
+        opacity: 0.5;
+        stroke-dasharray: 3 4;
+      }
+      #chart polyline {
+        stroke-linecap: round;
+        stroke-linejoin: round;
+      }
+      #caption {
+        padding-top: 12px;
+      }
+      details {
+        margin-top: 16px;
+        border-top: 1px solid var(--line);
+      }
+      summary {
+        width: fit-content;
+        padding-top: 16px;
+        font-size: 14px;
+        font-weight: 500;
+      }
+      .table-wrap {
+        max-height: 360px;
+        overflow: auto;
+        margin-top: 12px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 14px;
+      }
+      td,
+      th {
+        text-align: right;
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+      }
+      th {
+        background: var(--subtle);
+        font-weight: 500;
+        position: sticky;
+        top: 0;
+      }
+      td:first-child,
+      th:first-child {
+        text-align: left;
+      }
+      tr.selected {
+        color: var(--teal);
+        background: var(--tint);
+      }
+      tbody tr:hover {
+        background: var(--subtle);
+      }
+      #source {
+        margin: 16px 0;
+      }
+      footer {
+        flex-wrap: wrap;
+        padding-block: 16px 24px;
+      }
+      #warning {
+        padding-block: 32px;
+      }
+      @media (max-width: 860px) {
+        .readings {
+          gap: 12px;
+          flex-wrap: wrap;
+        }
+        .readings div {
+          display: grid;
+          grid-template-columns: auto 1fr;
+          gap: 4px 8px;
+        }
+        .readings b {
+          grid-column: 1/-1;
+        }
+        article {
+          padding-inline: 16px;
+        }
+        strong {
+          font-size: 28px;
+        }
+        #peak {
+          font-size: 36px;
+        }
+        .stats,
+        section {
+          padding: 20px;
+        }
+      }
+      @media (max-width: 700px) {
+        .region {
+          display: none;
+        }
+        #status::after {
+          content: "· Great Britain";
+        }
+        .wrap {
+          min-height: 56px;
+        }
+        .brand {
+          font-size: 16px;
+        }
+        .brand svg {
+          width: 24px;
+        }
+        .title {
+          padding-block: 24px 16px;
+        }
+        .stats {
+          grid-template-columns: 1fr 1fr;
+          align-items: start;
+          gap: 16px 0;
+        }
+        article:first-child {
+          grid-column: span 2;
+          padding-bottom: 16px;
+          border-bottom: 1px solid var(--line);
+        }
+        article:nth-child(2) {
+          padding-left: 0;
+          border: none;
+        }
+        article {
+          padding-inline: 12px;
+        }
+        article p,
+        small,
+        #caption,
+        #window,
+        #source {
+          font-size: 12px;
+        }
+        strong {
+          font-size: 24px;
+        }
+        #peak {
+          font-size: 40px;
+        }
+        section,
+        .stats {
+          padding: 16px;
+        }
+        .row {
+          flex-wrap: wrap;
+          gap: 12px;
+        }
+        h2 {
+          font-size: 18px;
+        }
+        .tabs {
+          width: 100%;
+        }
+        .tabs button {
+          flex: 1;
+          min-height: 36px;
+          padding: 4px 8px;
+        }
+        .readings {
+          margin-top: 16px;
+          font-size: 12px;
+          gap: 8px;
+          display: grid;
+          grid-template-columns: repeat(3, 1fr);
+        }
+        .readings div:before {
+          width: 12px;
+        }
+        time {
+          grid-column: 1/-1;
+        }
+        .readings b,
+        time {
+          font-size: 13px;
+        }
+        #chart {
+          height: 252px;
+        }
+        #chart text {
+          font-size: 11px;
+        }
+        td,
+        th {
+          font-size: 12px;
+          padding: 8px 4px;
+        }
+        td:first-child,
+        th:first-child {
+          padding-left: 0;
+        }
+        footer {
+          gap: 8px;
+        }
+        .stats {
+          margin-bottom: 16px;
+        }
+      }
+      @media (max-width: 380px) {
+        .readings div {
+          gap: 4px;
+        }
+        .readings div:before {
+          width: 8px;
+        }
+        .readings b {
+          font-size: 12px;
+        }
+        nav {
+          gap: 8px;
+        }
+        nav a {
+          font-size: 12px;
+        }
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        button,
+        a,
+        summary {
+          transition:
+            color 140ms cubic-bezier(0.22, 1, 0.36, 1),
+            background-color 140ms cubic-bezier(0.22, 1, 0.36, 1);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div class="wrap">
+        <div class="brandline">
+          <div class="brand">
+            <svg width="32" height="28" viewBox="0 0 32 28" aria-hidden="true">
+              <path
+                d="M2 18h6l5-14 6 20 4-12 3 6h4"
+                stroke="currentColor"
+                stroke-width="2.5"
+                fill="none"
+                stroke-linejoin="round"
+                stroke-linecap="round"
+              />
+            </svg>
+            GridPeak
+          </div>
+          <span class="region">Great Britain</span>
+        </div>
+        <nav><a href="/v1/report">Report JSON</a><a href="/docs">API docs</a></nav>
+      </div>
+    </header>
+    <main>
+      <p id="warning" role="status">Loading the latest completed forecast…</p>
+      <div id="report" hidden>
+        <div class="row title">
+          <h1>Peak electricity demand</h1>
+          <span id="status"></span>
+        </div>
+        <div class="stats">
+          <article>
+            <p id="target"></p>
+            <strong id="peak"></strong><small id="model"></small>
+          </article>
+          <article>
+            <p>Boosted model MAE</p>
+            <strong id="boosted"></strong><small id="diff"></small>
+          </article>
+          <article>
+            <p>Weekly baseline MAE</p>
+            <strong id="weekly"></strong><small>Demand on the same weekday a week earlier</small>
+          </article>
+        </div>
+        <section>
+          <div class="row">
+            <div>
+              <h2>Daily peaks and predictions</h2>
+              <p id="window"></p>
+            </div>
+            <div class="tabs" role="group" aria-label="Visible days" id="range">
+              <button data-days="14" aria-pressed="false">14 days</button
+              ><button data-days="30" aria-pressed="false">30 days</button
+              ><button data-days="90" aria-pressed="true">90 days</button>
+            </div>
+          </div>
+          <div id="point" class="readings">
+            <time id="day"></time>
+            <div>Actual <b id="actual_mw"></b></div>
+            <div class="boost">Boosted <b id="boosted_mw"></b></div>
+            <div class="base">Weekly <b id="weekly_mw"></b></div>
+          </div>
+          <svg
+            id="chart"
+            tabindex="0"
+            role="slider"
+            aria-label="Daily peaks in megawatts. Use arrow keys to select a day."
+            aria-valuemin="1"
+          ></svg>
+          <p id="caption"></p>
+          <details>
+            <summary>Daily values in MW</summary>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Date</th>
+                    <th>Actual</th>
+                    <th>Boosted</th>
+                    <th>Weekly</th>
+                  </tr>
+                </thead>
+                <tbody id="values"></tbody>
+              </table>
+            </div>
+          </details>
+        </section>
+        <p id="source"></p>
+      </div>
+    </main>
+    <footer>
+      <a href="https://www.neso.energy/data-portal/historic-demand-data"
+        >Supported by National Energy SO Open Data</a
+      ><a href="/health">Pipeline status</a>
+    </footer>
+    <script>
+      "use strict";
+      const el = (id) => document.getElementById(id);
+      const fmt = (x) => Math.round(x).toLocaleString("en-GB");
+      const date = (day, short = false) =>
+        new Date(day + "T00:00:00Z").toLocaleDateString("en-GB", {
+          day: "numeric",
+          month: "short",
+          year: short ? undefined : "numeric",
+          timeZone: "UTC",
+        });
+      const series = [
+        { key: "weekly_mw", label: "Weekly", ink: "var(--weekly)", width: 1.6, dash: "5 5" },
+        { key: "boosted_mw", label: "Boosted", ink: "var(--teal)", width: 2 },
+        { key: "actual_mw", label: "Actual", ink: "var(--ink)", width: 2.6 },
+      ];
+      let historyRows = [],
+        days = 90,
+        selectedDay;
+      function draw() {
+        const svg = el("chart"),
+          rows = historyRows.slice(-days),
+          w = svg.clientWidth,
+          h = svg.clientHeight;
+        if (!rows.length || !w) return;
+        const vals = rows.flatMap((r) => series.map((s) => r[s.key]));
+        const step = Math.max(
+          1000,
+          Math.ceil((Math.max(...vals) - Math.min(...vals)) / 5000) * 1000,
+        );
+        const lo = Math.floor(Math.min(...vals) / step) * step,
+          hi = Math.max(lo + step, Math.ceil(Math.max(...vals) / step) * step);
+        const left = 52,
+          right = w - 24,
+          top = 16,
+          bottom = h - 36;
+        const x = (i) => left + (i * (right - left)) / Math.max(1, rows.length - 1);
+        const y = (v) => top + ((bottom - top) * (hi - v)) / (hi - lo);
+        svg.replaceChildren();
+        svg.setAttribute("aria-valuemax", rows.length);
+        function add(tag, attrs, content) {
+          const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+          for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+          if (content !== undefined) node.textContent = content;
+          svg.append(node);
+          return node;
+        }
+        for (let v = lo; v <= hi; v += step) {
+          add("path", { d: "M" + left + " " + y(v) + "H" + right, class: "guide" });
+          add("text", { x: left - 8, y: y(v) + 4, "text-anchor": "end" }, fmt(v));
+        }
+        const count = Math.min(
+          rows.length,
+          Math.max(2, Math.min(9, Math.floor((right - left) / 88) + 1)),
+        );
+        for (let i = 0; i < count; i++) {
+          const j = Math.round((i * (rows.length - 1)) / Math.max(count - 1, 1));
+          add("text", { x: x(j), y: h - 8, "text-anchor": "middle" }, date(rows[j].day, true));
+        }
+        for (const s of series)
+          add("polyline", {
+            fill: "none",
+            stroke: s.ink,
+            "stroke-width": s.width,
+            "stroke-dasharray": s.dash || "none",
+            points: rows.map((r, i) => x(i) + "," + y(r[s.key])).join(" "),
+          });
+        const cursor = add("line", { y1: top, y2: bottom, class: "cursor" });
+        const dots = series.map((s) =>
+          add("circle", { r: 4.5, fill: s.ink, stroke: "var(--surface)", "stroke-width": 2 }),
+        );
+        el("window").textContent = date(rows[0].day) + " – " + date(rows.at(-1).day) + " · MW";
+        const cells = rows.map((r) => {
+          const tr = document.createElement("tr");
+          for (const t of [date(r.day), fmt(r.actual_mw), fmt(r.boosted_mw), fmt(r.weekly_mw)])
+            tr.insertCell().textContent = t;
+          return tr;
+        });
+        el("values").replaceChildren(...cells.slice().reverse());
+        let pos = -1;
+        function inspect(index) {
+          const i = Math.max(0, Math.min(rows.length - 1, index));
+          if (pos === i) return;
+          cells[pos]?.classList.remove("selected");
+          cells[i].classList.add("selected");
+          pos = i;
+          const r = rows[i];
+          selectedDay = r.day;
+          el("day").dateTime = r.day;
+          el("day").textContent = date(r.day);
+          cursor.setAttribute("x1", x(i));
+          cursor.setAttribute("x2", x(i));
+          series.forEach((s, j) => {
+            dots[j].setAttribute("cx", x(i));
+            dots[j].setAttribute("cy", y(r[s.key]));
+            el(s.key).textContent = fmt(r[s.key]) + " MW";
+          });
+          svg.setAttribute("aria-valuenow", i + 1);
+          svg.setAttribute(
+            "aria-valuetext",
+            [date(r.day), ...series.map((s) => s.label + " " + fmt(r[s.key]) + " MW")].join(", "),
+          );
+        }
+        svg.onpointerdown = svg.onpointermove = (e) =>
+          inspect(
+            Math.round(
+              ((e.clientX - svg.getBoundingClientRect().left - left) * (rows.length - 1)) /
+                (right - left),
+            ),
+          );
+        svg.onkeydown = (e) => {
+          const keys = {
+            ArrowLeft: pos - 1,
+            ArrowDown: pos - 1,
+            ArrowRight: pos + 1,
+            ArrowUp: pos + 1,
+            Home: 0,
+            End: rows.length - 1,
+          };
+          if (Object.hasOwn(keys, e.key)) {
+            e.preventDefault();
+            inspect(keys[e.key]);
+          }
+        };
+        const index = rows.findIndex((r) => r.day === selectedDay);
+        inspect(index < 0 ? rows.length - 1 : index);
+      }
+      for (const button of el("range").querySelectorAll("button")) {
+        button.onclick = () => {
+          days = Number(button.dataset.days);
+          for (const option of el("range").children)
+            option.setAttribute("aria-pressed", String(option === button));
+          draw();
+        };
+      }
+      window.addEventListener("resize", draw);
+      function display(id, value) {
+        const unit = document.createElement("span");
+        unit.textContent = " MW";
+        el(id).replaceChildren(fmt(value), unit);
+      }
+      async function load() {
+        try {
+          const resp = await fetch("/v1/report", { cache: "no-store" });
+          if (!resp.ok) throw Error("unavailable");
+          const r = await resp.json(),
+            f = r.forecast,
+            m = r.evaluation.metrics,
+            a = m.boosted.mae_mw,
+            b = m.weekly.mae_mw;
+          el("target").textContent = "Forecast for " + date(f.target_day);
+          display("peak", f.peak_mw);
+          display("boosted", a);
+          display("weekly", b);
+          el("status").textContent = r.fresh ? "Next-day forecast" : "Historical forecast";
+          el("status").className = r.fresh ? "current" : "";
+          el("model").textContent =
+            (f.model === "boosted" ? "Gradient boosting" : "Weekly baseline") +
+            " selected by validation";
+          el("diff").textContent =
+            b > 0
+              ? a === b
+                ? "Same error as weekly baseline"
+                : ((100 * Math.abs(a - b)) / b).toFixed(1) +
+                  "% " +
+                  (a < b ? "lower" : "higher") +
+                  " error than weekly baseline"
+              : "Weekly error is zero";
+          el("diff").classList.toggle("good", a < b);
+          el("caption").textContent =
+            "Mean absolute error (MAE) uses the full 90-day test from " +
+            date(r.evaluation.test_start) +
+            " to " +
+            date(r.evaluation.test_end) +
+            ", regardless of the chart range.";
+          el("source").textContent =
+            fmt(r.quality.silver_rows) +
+            " settlement periods · Observed through " +
+            date(r.quality.last_day) +
+            " · " +
+            r.quality.horizon_days +
+            (r.quality.horizon_days === 1 ? " day" : " days") +
+            " to target · MLflow run " +
+            r.run_id.slice(0, 10);
+          if (selectedDay === historyRows.at(-1)?.day) selectedDay = undefined;
+          historyRows = r.history;
+          el("report").hidden = false;
+          el("warning").hidden = true;
+          draw();
+        } catch {
+          el("warning").textContent = "Forecast unavailable. Checking again in 15 seconds.";
+          el("warning").hidden = false;
+          el("report").hidden = true;
+          setTimeout(load, 15000);
+          return;
+        }
+        setTimeout(load, 300000);
+      }
+      load();
+    </script>
+  </body>
 </html>
