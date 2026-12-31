@@ -535,7 +535,7 @@
           </div>
           <span class="region">Great Britain</span>
         </div>
-        <nav><a href="/v1/report">Report JSON</a><a href="/docs">API docs</a></nav>
+        <nav><a id="report-link" href="/v1/report">Report JSON</a><a href="/docs">API docs</a></nav>
       </div>
     </header>
     <main>
@@ -751,9 +751,14 @@
         unit.textContent = " MW";
         el(id).replaceChildren(fmt(value), unit);
       }
+      function isNextDay(target, now = new Date()) {
+        // Convert the London calendar date before doing arithmetic across DST boundaries.
+        const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/London" }).format(now);
+        return Date.parse(target) - Date.parse(today) === 86400000;
+      }
       async function load() {
         try {
-          const resp = await fetch("/v1/report", { cache: "no-store" });
+          const resp = await fetch(el("report-link").href, { cache: "no-store" });
           if (!resp.ok) throw Error("unavailable");
           const r = await resp.json(),
             f = r.forecast,
@@ -764,8 +769,9 @@
           display("peak", f.peak_mw);
           display("boosted", a);
           display("weekly", b);
-          el("status").textContent = r.fresh ? "Next-day forecast" : "Historical forecast";
-          el("status").className = r.fresh ? "current" : "";
+          const fresh = r.fresh ?? isNextDay(f.target_day);
+          el("status").textContent = fresh ? "Next-day forecast" : "Historical forecast";
+          el("status").className = fresh ? "current" : "";
           el("model").textContent =
             (f.model === "boosted" ? "Gradient boosting" : "Weekly baseline") +
             " selected by validation";
